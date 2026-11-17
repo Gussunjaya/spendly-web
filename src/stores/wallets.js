@@ -11,9 +11,15 @@ import {
   serverTimestamp,
   addDoc,
   updateDoc,
+  getDocs,
+  getCountFromServer,
 } from 'firebase/firestore'
 import { db } from '../firebase/index'
 import { useAuthStore } from './auth'
+import { periodOf } from '../utils/format'
+
+/* Firestore writeBatch maksimal 500 operasi per batch */
+const BATCH_LIMIT = 450
 
 export const useWalletsStore = defineStore('wallets', () => {
   /* --------------------------------------------------------------
@@ -64,13 +70,20 @@ export const useWalletsStore = defineStore('wallets', () => {
       return
     }
 
+    /* Listener sudah aktif — cegah tumpukan listener ganda saat view berganti */
+    if (_unsubscribe) return
+
     loading.value = true
     const q = query(collection(db, 'wallets'), where('uid', '==', authStore.user.uid))
 
     _unsubscribe = onSnapshot(
       q,
       (snapshot) => {
-        const docs = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }))
+        /* Sembunyikan wallet soft-deleted (isDeleted === true);
+           dokumen lama tanpa field tetap ikut tampil */
+        const docs = snapshot.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .filter((w) => w.isDeleted !== true)
         wallets.value = docs
 
         // Auto-select first wallet if none selected or selected was deleted
@@ -85,6 +98,8 @@ export const useWalletsStore = defineStore('wallets', () => {
       },
       (err) => {
         console.error('[Wallets Store] onSnapshot error:', err)
+        /* Listener berhenti otomatis setelah error — biarkan bisa di-init ulang */
+        _unsubscribe = null
         loading.value = false
       }
     )
@@ -188,6 +203,113 @@ export const useWalletsStore = defineStore('wallets', () => {
     selectedWalletId.value = walletId
   }
 
+  /* --------------------------------------------------------------
+     Jumlah transaksi aktif yang menyentuh wallet (untuk modal
+     konfirmasi) — pakai agregat server agar murah
+     -------------------------------------------------------------- */
+  async function countWalletTransactions(walletId) {
+    const authStore = useAuthStore()
+    if (!authStore.user || !walletId) return 0
+
+    const uid = authStore.user.uid
+    const txCol = collection(db, 'transactions')
+    const [asSource, asTarget] = await Promise.all([
+      getCountFromServer(
+        query(txCol, where('uid', '==', uid), where('walletId', '==', walletId), where('isDeleted', '==', false))
+      ),
+      getCountFromServer(
+        query(txCol, where('uid', '==', uid), where('toWalletId', '==', walletId), where('isDeleted', '==', false))
+      ),
+    ])
+    /* Transfer asal≠tujuan dijamin valid, jadi kedua hasil tidak tumpang tindih */
+    return asSource.data().count + asTarget.data().count
+  }
+
+  /* --------------------------------------------------------------
+     Hapus wallet (soft-delete) secara berantai: transaksi terkait
+     ikut di-soft-delete dan belanja budget expense-nya dikurangi
+     kembali — ditulis bertahap agar tetap dalam batas 500 operasi
+     per batch Firestore (pola sama dengan impor CSV)
+     -------------------------------------------------------------- */
+  async function deleteWallet(wallet) {
+    const authStore = useAuthStore()
+    if (!authStore.user) throw new Error('User tidak terautentikasi')
+    if (!wallet?.id) throw new Error('Wallet tidak ditemukan')
+    if (wallet.isDeleted) return 0
+    if (wallet.uid && wallet.uid !== authStore.user.uid) {
+      throw new Error('Tidak memiliki akses ke wallet ini')
+    }
+
+    const uid = authStore.user.uid
+    const walletId = wallet.id
+    const txCol = collection(db, 'transactions')
+
+    /* 1. Transaksi aktif yang menyentuh wallet ini (asal / tujuan) */
+    const [asSource, asTarget] = await Promise.all([
+      getDocs(query(txCol, where('uid', '==', uid), where('walletId', '==', walletId))),
+      getDocs(query(txCol, where('uid', '==', uid), where('toWalletId', '==', walletId))),
+    ])
+    const relatedMap = new Map()
+    for (const d of [...asSource.docs, ...asTarget.docs]) {
+      const t = d.data()
+      if (t.isDeleted === true) continue
+      relatedMap.set(d.id, { id: d.id, ...t })
+    }
+    const related = [...relatedMap.values()]
+
+    /* 2. Rekap pengurangan belanja budget (expense yang menunjuk wallet ini) */
+    const spendByBudget = new Map()
+    for (const t of related) {
+      if (t.type !== 'expense' || t.walletId !== walletId) continue
+      const category = t.category || 'Lainnya'
+      const period = periodOf(t.timestamp)
+      const key = `${category}|${period}`
+      const prev = spendByBudget.get(key)
+      if (prev) prev.total += Number(t.amount) || 0
+      else spendByBudget.set(key, { category, period, total: Number(t.amount) || 0 })
+    }
+
+    const budgetUpdates = []
+    if (spendByBudget.size) {
+      const budgetSnap = await getDocs(query(collection(db, 'budgets'), where('uid', '==', uid)))
+      for (const d of budgetSnap.docs) {
+        const b = d.data()
+        const entry = spendByBudget.get(`${b.category}|${b.period}`)
+        if (entry) budgetUpdates.push({ ref: d.ref, total: entry.total })
+      }
+    }
+
+    /* 3. Tulis bertahap (batas 500 operasi/batch Firestore) */
+    let batch = writeBatch(db)
+    let ops = 0
+    const guard = async () => {
+      if (ops >= BATCH_LIMIT) {
+        await batch.commit()
+        batch = writeBatch(db)
+        ops = 0
+      }
+    }
+
+    await guard()
+    batch.update(doc(db, 'wallets', walletId), { isDeleted: true })
+    ops++
+
+    for (const t of related) {
+      await guard()
+      batch.update(doc(db, 'transactions', t.id), { isDeleted: true })
+      ops++
+    }
+
+    for (const { ref, total } of budgetUpdates) {
+      await guard()
+      batch.update(ref, { currentSpend: increment(-total) })
+      ops++
+    }
+
+    await batch.commit()
+    return related.length
+  }
+
   return {
     wallets,
     loading,
@@ -200,6 +322,8 @@ export const useWalletsStore = defineStore('wallets', () => {
     addWallet,
     updateWallet,
     transferWallet,
+    countWalletTransactions,
+    deleteWallet,
     selectWallet,
   }
 })

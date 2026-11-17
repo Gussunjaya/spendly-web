@@ -19,11 +19,12 @@ export function formatIDR(amount) {
    Normalisasi input waktu ke objek Date.
    Mendukung: Firebase Timestamp, Date, dan string ISO.
    -------------------------------------------------------------- */
-function toDate(value) {
+export function toDate(value) {
   if (value instanceof Timestamp) return value.toDate()
   if (value instanceof Date) return value
   if (typeof value === 'string' || typeof value === 'number') return new Date(value)
-  return new Date(value)
+  const d = new Date(value)
+  return Number.isNaN(d.getTime()) ? new Date() : d
 }
 
 /* --------------------------------------------------------------
@@ -44,6 +45,23 @@ export function formatDate(value) {
 
 export function formatDateTime(value) {
   return new Intl.DateTimeFormat('id-ID', dateTimeOptions).format(toDate(value))
+}
+
+/* --------------------------------------------------------------
+   Hanya jam & menit, contoh: 12.30
+   -------------------------------------------------------------- */
+const timeOptions = { hour: '2-digit', minute: '2-digit' }
+
+export function formatTime(value) {
+  return new Intl.DateTimeFormat('id-ID', timeOptions).format(toDate(value))
+}
+
+/* --------------------------------------------------------------
+   Periode bulan dari tanggal tertentu, contoh: "2026-11"
+   -------------------------------------------------------------- */
+export function periodOf(date) {
+  const d = toDate(date)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
 /* --------------------------------------------------------------

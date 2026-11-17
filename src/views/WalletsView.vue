@@ -1,13 +1,14 @@
 <script setup>
-import { ref, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useWalletsStore } from '../stores/wallets'
 import { useAuthStore } from '../stores/auth'
 import { useRouter } from 'vue-router'
 import { formatIDR, formatDate } from '../utils/format'
 import { useAnimatedNumber } from '../composables/useAnimatedNumber'
-import { Plus, ArrowLeftRight, CreditCard, Smartphone, Wallet as WalletIcon } from 'lucide-vue-next'
+import { Plus, ArrowLeftRight, CreditCard, Smartphone, Wallet as WalletIcon, Trash2 } from 'lucide-vue-next'
 import WalletModal from '../components/WalletModal.vue'
 import TransferWalletModal from '../components/TransferWalletModal.vue'
+import BaseModal from '../components/BaseModal.vue'
 
 const walletsStore = useWalletsStore()
 const authStore = useAuthStore()
@@ -22,12 +23,23 @@ const transferError = ref('')
 const savingWallet = ref(false)
 const savingTransfer = ref(false)
 
+/* Hapus wallet: konfirmasi modal (tanpa alert native) */
+const pendingDelete = ref(null)
+const deleteCount = ref(0)
+const deleteCountLoading = ref(false)
+const deleteSaving = ref(false)
+const deleteError = ref('')
+
 /* Skeleton / loading state */
 const transactionsLoading = ref(false)
 const selectedWalletTransactions = ref([])
 
-/* Animated total liquidity */
-const animatedLiquidity = useAnimatedNumber(walletsStore.totalLiquidity, { duration: 600 })
+/* Animated total liquidity — wajib dibungkus computed agar jadi Ref
+   (akses store.totalLiquidity menghasilkan angka biasa, bukan Ref) */
+const animatedLiquidity = useAnimatedNumber(
+  computed(() => walletsStore.totalLiquidity),
+  { duration: 600 }
+)
 
 /* Init listener saat user siap + handle ?selected= */
 onMounted(() => {
@@ -124,6 +136,40 @@ async function handleTransfer(data) {
     transferError.value = e.message || 'Gagal transfer saldo'
   } finally {
     savingTransfer.value = false
+  }
+}
+
+function openDeleteWallet(wallet) {
+  pendingDelete.value = wallet
+  deleteCount.value = 0
+  deleteError.value = ''
+  deleteSaving.value = false
+  deleteCountLoading.value = true
+  walletsStore
+    .countWalletTransactions(wallet.id)
+    .then((n) => {
+      if (pendingDelete.value?.id === wallet.id) deleteCount.value = n
+    })
+    .catch(() => {
+      /* Jumlah transaksi hanya info tambahan — biarkan 0 */
+    })
+    .finally(() => {
+      deleteCountLoading.value = false
+    })
+}
+
+async function confirmDeleteWallet() {
+  if (!pendingDelete.value || deleteSaving.value) return
+  deleteError.value = ''
+  deleteSaving.value = true
+  try {
+    await walletsStore.deleteWallet(pendingDelete.value)
+    pendingDelete.value = null
+  } catch (e) {
+    console.error('Wallet delete error:', e)
+    deleteError.value = e?.message || 'Gagal menghapus wallet'
+  } finally {
+    deleteSaving.value = false
   }
 }
 
@@ -297,16 +343,28 @@ function goToWalletDetail(wallet) {
                 {{ wallet.type }}
               </span>
             </div>
-            <button
-              type="button"
-              class="p-1.5 rounded-lg text-[#71717A] hover:text-[#FAFAFA] hover:bg-[#27272A] transition-colors opacity-0 group-hover:opacity-100"
-              @click.stop="openEditWallet(wallet)"
-              aria-label="Edit wallet"
+            <div
+              class="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
             >
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-              </svg>
-            </button>
+              <button
+                type="button"
+                class="p-1.5 rounded-lg text-[#71717A] hover:text-[#FAFAFA] hover:bg-[#27272A] transition-colors"
+                @click.stop="openEditWallet(wallet)"
+                aria-label="Edit wallet"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="p-1.5 rounded-lg text-[#71717A] hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                @click.stop="openDeleteWallet(wallet)"
+                aria-label="Hapus wallet"
+              >
+                <Trash2 class="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           <!-- Name -->
@@ -415,5 +473,66 @@ function goToWalletDetail(wallet) {
       @close="showTransferModal = false"
       @transfer="handleTransfer"
     />
+
+    <!-- Modal: Konfirmasi hapus wallet -->
+    <BaseModal
+      :open="!!pendingDelete"
+      title="Hapus Wallet?"
+      subtitle="Wallet akan disembunyikan dari daftar dompet"
+      :maxWidth="'max-w-md'"
+      @close="pendingDelete = null"
+    >
+      <div v-if="pendingDelete" class="space-y-4">
+        <div v-if="deleteError" class="bg-red-500/10 border border-red-500/30 rounded-lg p-3 text-red-300 text-xs">
+          {{ deleteError }}
+        </div>
+
+        <div class="bg-[#18181B] border border-[#2E2E32] rounded-xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-[#71717A] text-xs">Nama</span>
+            <span class="text-[#FAFAFA] text-sm font-medium text-right truncate">{{ pendingDelete.name }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-[#71717A] text-xs">Jenis</span>
+            <span class="text-[#A1A1AA] text-sm">{{ pendingDelete.type }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-[#71717A] text-xs">Saldo</span>
+            <span class="text-[#FAFAFA] text-sm font-semibold tabular-nums">
+              {{ formatIDR(pendingDelete.balance) }}
+            </span>
+          </div>
+        </div>
+
+        <p class="text-[#71717A] text-xs leading-relaxed">
+          Saldo wallet ini tidak lagi dihitung dalam Total Likuiditas.
+          <template v-if="deleteCountLoading"> Menghitung transaksi terkait…</template>
+          <template v-else-if="deleteCount > 0">
+            <span class="text-[#A1A1AA]">{{ deleteCount }} transaksi</span> terkait juga akan dihapus dari
+            riwayat, dan belanja budget pada kategori tersebut dikembalikan.
+          </template>
+          <template v-else> Wallet ini tidak memiliki transaksi.</template>
+        </p>
+      </div>
+
+      <template #footer>
+        <button
+          type="button"
+          class="px-4 py-2.5 rounded-lg bg-[#18181B] border border-[#2E2E32] text-[#A1A1AA] font-medium hover:bg-[#27272A] hover:text-[#FAFAFA] hover:border-[#333337] transition-colors"
+          @click="pendingDelete = null"
+        >
+          Batal
+        </button>
+        <button
+          type="button"
+          :disabled="deleteSaving"
+          class="px-4 py-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 font-semibold hover:bg-red-500/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+          @click="confirmDeleteWallet"
+        >
+          <Trash2 class="w-4 h-4" />
+          <span>{{ deleteSaving ? 'Menghapus...' : 'Hapus Wallet' }}</span>
+        </button>
+      </template>
+    </BaseModal>
   </div>
 </template>
