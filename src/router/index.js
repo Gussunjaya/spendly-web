@@ -7,6 +7,7 @@ import WalletsView from '../views/WalletsView.vue'
 import TransactionsView from '../views/TransactionsView.vue'
 import BudgetsView from '../views/BudgetsView.vue'
 import AccountView from '../views/AccountView.vue'
+import AppLayout from '../components/AppLayout.vue'
 
 const routes = [
   {
@@ -17,33 +18,35 @@ const routes = [
   },
   {
     path: '/',
-    name: 'Dashboard',
-    component: DashboardView,
+    component: AppLayout,
     meta: { requiresAuth: true },
-  },
-  {
-    path: '/wallets',
-    name: 'Wallets',
-    component: WalletsView,
-    meta: { requiresAuth: true },
-  },
-  {
-    path: '/transactions',
-    name: 'Transactions',
-    component: TransactionsView,
-    meta: { requiresAuth: true },
-  },
-  {
-    path: '/budgets',
-    name: 'Budgets',
-    component: BudgetsView,
-    meta: { requiresAuth: true },
-  },
-  {
-    path: '/account',
-    name: 'Account',
-    component: AccountView,
-    meta: { requiresAuth: true },
+    children: [
+      {
+        path: '',
+        name: 'Dashboard',
+        component: DashboardView,
+      },
+      {
+        path: 'wallets',
+        name: 'Wallets',
+        component: WalletsView,
+      },
+      {
+        path: 'transactions',
+        name: 'Transactions',
+        component: TransactionsView,
+      },
+      {
+        path: 'budgets',
+        name: 'Budgets',
+        component: BudgetsView,
+      },
+      {
+        path: 'account',
+        name: 'Account',
+        component: AccountView,
+      },
+    ],
   },
 ]
 
