@@ -7,12 +7,17 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Environment Secrets
+.env
+.env.*
+!.env.example
 node_modules
 dist
 dist-ssr
 *.local
 
 # Editor directories and files
+
 .vscode/*
 !.vscode/extensions.json
 .idea
