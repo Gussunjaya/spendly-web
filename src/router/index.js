@@ -1,8 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { onAuthStateChanged } from 'firebase/auth'
-import { auth } from '../firebase/index'
+import { useAuthStore } from '../stores/auth'
 
-/* Placeholder views (ringan) — diganti dengan implementasi penuh di langkah berikutnya */
 import LoginView from '../views/LoginView.vue'
 import DashboardView from '../views/DashboardView.vue'
 import WalletsView from '../views/WalletsView.vue'
@@ -57,19 +55,16 @@ const router = createRouter({
   },
 })
 
-/* Tunggu status onAuthStateChanged pertama kali sebelum navigasi berjalan */
-let authReady = false
-const authReadyPromise = new Promise((resolve) => {
-  onAuthStateChanged(auth, (user) => {
-    authReady = true
-    resolve(user)
-  })
-})
-
+/* Guard navigasi — tunggu initAuthListener selesai sebelum keputusan arah */
 router.beforeEach(async (to, from, next) => {
-  await authReadyPromise
+  const authStore = useAuthStore()
 
-  const user = auth.currentUser
+  /* Tunggu status onAuthStateChanged pertama kali sebelum navigasi berjalan */
+  if (authStore.loading) {
+    await authStore.initAuthListener()
+  }
+
+  const user = authStore.user
   const requiresAuth = to.matched.some((route) => route.meta.requiresAuth)
   const requiresGuest = to.matched.some((route) => route.meta.requiresGuest)
 
