@@ -301,7 +301,7 @@ function goToWalletDetail(wallet) {
           :class="[
             'bg-[#111113] border rounded-xl p-5 transition-all relative group flex flex-col',
             walletsStore.selectedWalletId === wallet.id
-              ? 'border-[#FAFAFA] shadow-lg shadow-emerald-500/5'
+              ? 'border-[#333337] shadow-lg shadow-emerald-500/5'
               : 'border-[#222226] hover:border-[#333337]',
           ]"
           @click="goToWalletDetail(wallet)"

@@ -73,3 +73,14 @@ export function getCurrentPeriod() {
   const month = String(now.getMonth() + 1).padStart(2, '0')
   return `${year}-${month}`
 }
+
+/* --------------------------------------------------------------
+   Tanggal lokal format ISO: "2026-11-18".
+   Cocok dengan value <input type="date">, pakai zona waktu lokal
+   agar konsisten dengan tanggal yang tampil di tabel transaksi.
+   -------------------------------------------------------------- */
+export function toLocalISODate(value) {
+  const d = toDate(value)
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}

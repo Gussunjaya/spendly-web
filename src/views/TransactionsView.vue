@@ -323,7 +323,7 @@ function onDrop(e) {
 
       <!-- Bar Filter -->
       <div
-        class="bg-[#111113] border border-[#222226] rounded-xl p-4 mb-4 flex flex-col lg:flex-row lg:items-center gap-3"
+        class="bg-[#111113] border border-[#222226] rounded-xl p-4 mb-4 flex flex-col lg:flex-row lg:flex-wrap lg:items-center gap-3"
       >
         <div class="relative flex-1 min-w-0">
           <Search
@@ -358,6 +358,22 @@ function onDrop(e) {
           <option value="all">Semua Wallet</option>
           <option v-for="w in walletOptions" :key="w.id" :value="w.id">{{ w.name }}</option>
         </select>
+        <!-- Filter tanggal: rentang hari (kosong = semua tanggal) -->
+        <div class="flex items-center gap-1.5" role="group" aria-label="Filter tanggal">
+          <input
+            type="date"
+            v-model="transactionsStore.filterDateFrom"
+            aria-label="Dari tanggal"
+            class="bg-[#18181B] border border-[#2E2E32] rounded-lg px-3 py-2.5 text-[#A1A1AA] text-sm focus:outline-none focus:border-[#52525B] transition-colors [color-scheme:dark]"
+          />
+          <span class="text-[#52525B] text-sm" aria-hidden="true">–</span>
+          <input
+            type="date"
+            v-model="transactionsStore.filterDateTo"
+            aria-label="Sampai tanggal"
+            class="bg-[#18181B] border border-[#2E2E32] rounded-lg px-3 py-2.5 text-[#A1A1AA] text-sm focus:outline-none focus:border-[#52525B] transition-colors [color-scheme:dark]"
+          />
+        </div>
         <div class="flex items-center justify-between lg:justify-end gap-3 lg:pl-2">
           <p class="text-[#52525B] text-xs tabular-nums whitespace-nowrap">
             Menampilkan {{ transactionsStore.filteredTransactions.length }} dari

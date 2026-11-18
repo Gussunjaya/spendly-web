@@ -16,7 +16,7 @@ import Papa from 'papaparse'
 import { db } from '../firebase/index'
 import { useAuthStore } from './auth'
 import { useWalletsStore } from './wallets'
-import { toDate, periodOf } from '../utils/format'
+import { toDate, periodOf, toLocalISODate } from '../utils/format'
 
 /* Label Indonesia untuk ekspor CSV */
 const TYPE_LABELS = { income: 'Pemasukan', expense: 'Pengeluaran', transfer: 'Transfer' }
@@ -50,6 +50,9 @@ export const useTransactionsStore = defineStore('transactions', () => {
   const filterType = ref('all') // all | income | expense | transfer
   const filterCategory = ref('all')
   const filterWalletId = ref('all')
+  /* Rentang tanggal ("YYYY-MM-DD", kosong = tanpa batas) */
+  const filterDateFrom = ref('')
+  const filterDateTo = ref('')
   let _unsubscribe = null
 
   onScopeDispose(() => stopListener())
@@ -126,6 +129,12 @@ export const useTransactionsStore = defineStore('transactions', () => {
         tx.toWalletId !== filterWalletId.value
       )
         return false
+      if (filterDateFrom.value || filterDateTo.value) {
+        /* String ISO lokal: urutan leksikal = kronologis */
+        const day = toLocalISODate(tx.timestamp)
+        if (filterDateFrom.value && day < filterDateFrom.value) return false
+        if (filterDateTo.value && day > filterDateTo.value) return false
+      }
       if (q) {
         const haystack = `${tx.description || ''} ${tx.category || ''} ${tx.method || ''}`.toLowerCase()
         if (!haystack.includes(q)) return false
@@ -157,7 +166,9 @@ export const useTransactionsStore = defineStore('transactions', () => {
       searchQuery.value.trim() !== '' ||
       filterType.value !== 'all' ||
       filterCategory.value !== 'all' ||
-      filterWalletId.value !== 'all'
+      filterWalletId.value !== 'all' ||
+      filterDateFrom.value !== '' ||
+      filterDateTo.value !== ''
   )
 
   function resetFilters() {
@@ -165,6 +176,8 @@ export const useTransactionsStore = defineStore('transactions', () => {
     filterType.value = 'all'
     filterCategory.value = 'all'
     filterWalletId.value = 'all'
+    filterDateFrom.value = ''
+    filterDateTo.value = ''
   }
 
   /* --------------------------------------------------------------
@@ -417,6 +430,8 @@ export const useTransactionsStore = defineStore('transactions', () => {
     filterType,
     filterCategory,
     filterWalletId,
+    filterDateFrom,
+    filterDateTo,
     filteredTransactions,
     summaryStats,
     availableCategories,

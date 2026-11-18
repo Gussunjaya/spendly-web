@@ -102,7 +102,7 @@
 ### Page 3: `WalletsView.vue` (`/wallets`)
 - **Header:** `"Dompet & Rekening"` + secondary `"Transfer Antar Wallet"` button + white `"+ Tambah Wallet"` button.
 - **Liquidity Card:** Displays `Total Likuiditas` (sum of all wallets) and one horizontal **Stacked Proportion Bar** (`h-2.5 rounded-full overflow-hidden flex`) breaking down percentage of `Bank`, `E-Wallet`, and `Tunai`.
-- **Active Wallets Grid (`grid-cols-1 md:grid-cols-3 gap-4`):** Clickable wallet cards displaying wallet name, type label, current balance, and monthly inflow/outflow. The selected wallet card highlights with `border-[#FAFAFA]`.
+- **Active Wallets Grid (`grid-cols-1 md:grid-cols-3 gap-4`):** Clickable wallet cards displaying wallet name, type label, current balance, and monthly inflow/outflow. The selected wallet card keeps the hairline border (`border-[#333337]`) with a subtle emerald glow (`shadow-emerald-500/5`) and the top-right emerald dot — never a white border.
 - **Selected Wallet Mini-Dashboard (`Mutasi [Selected Wallet Name]`):** Filtered panel below the grid showing selected wallet's monthly inflow, outflow, net cash flow, and paginated/scrollable mutation table + `"Export CSV"` button.
 
 ### Page 4: `TransactionsView.vue` (`/transactions`)

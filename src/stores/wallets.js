@@ -30,6 +30,14 @@ export const useWalletsStore = defineStore('wallets', () => {
   const selectedWalletId = ref(null)
   let _unsubscribe = null
 
+  /* Cleanup hanya dibuang sekali saat lifetime aplikasi berakhir.
+     JANGAN mendaftarkan onScopeDispose di initWalletsListener():
+     fungsi itu dipanggil dari onMounted view, sehingga terikat pada
+     effect scope komponen — listener mati saat user berpindah halaman
+     sementara _unsubscribe tidak di-null, lalu init berikutnya di-skip
+     dan data wallet hanya segar setelah reload halaman. */
+  onScopeDispose(() => stopListener())
+
   /* --------------------------------------------------------------
      Computed
      -------------------------------------------------------------- */
@@ -103,11 +111,6 @@ export const useWalletsStore = defineStore('wallets', () => {
         loading.value = false
       }
     )
-
-    // Auto-cleanup on store dispose
-    onScopeDispose(() => {
-      if (_unsubscribe) _unsubscribe()
-    })
   }
 
   function stopListener() {
