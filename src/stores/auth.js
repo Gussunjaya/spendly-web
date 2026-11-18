@@ -58,7 +58,12 @@ export const useAuthStore = defineStore('auth', () => {
       await setDoc(userRef, { ...snap.data(), ...profileData }, { merge: true })
     }
 
-    user.value = profileData
+    /* provider hanya untuk badge UI (Google / Email) — tidak ikut
+       ditulis ke Firestore agar skema users/{uid} tetap sesuai PRD */
+    user.value = {
+      ...profileData,
+      provider: firebaseUser.providerData?.[0]?.providerId || 'password',
+    }
   }
 
   /* --------------------------------------------------------------

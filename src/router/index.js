@@ -58,8 +58,9 @@ const router = createRouter({
   },
 })
 
-/* Guard navigasi — tunggu initAuthListener selesai sebelum keputusan arah */
-router.beforeEach(async (to, from, next) => {
+/* Guard navigasi — tunggu initAuthListener selesai sebelum keputusan arah.
+   Vue Router 4: kembalikan nilai (string rute / true), bukan memanggil next() */
+router.beforeEach(async (to, from) => {
   const authStore = useAuthStore()
 
   /* Tunggu status onAuthStateChanged pertama kali sebelum navigasi berjalan */
@@ -72,14 +73,14 @@ router.beforeEach(async (to, from, next) => {
   const requiresGuest = to.matched.some((route) => route.meta.requiresGuest)
 
   if (requiresAuth && !user) {
-    return next('/login')
+    return '/login'
   }
 
   if (requiresGuest && user) {
-    return next('/')
+    return '/'
   }
 
-  return next()
+  return true
 })
 
 export default router

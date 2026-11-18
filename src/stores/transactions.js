@@ -4,7 +4,6 @@ import {
   collection,
   query,
   where,
-  orderBy,
   onSnapshot,
   doc,
   writeBatch,
@@ -68,37 +67,30 @@ export const useTransactionsStore = defineStore('transactions', () => {
       loading.value = false
       return
     }
-    /* Hindari listener ganda saat view di-mount ulang */
-    if (_unsubscribe) _unsubscribe()
+    /* Listener sudah aktif — jangan subscribe ulang (cegah skeleton
+       berkedip saat view di-mount ulang); pola sama dengan wallets & budgets */
+    if (_unsubscribe) return
     loading.value = true
-    startSnapshot(authStore.user.uid, true)
+    startSnapshot(authStore.user.uid)
   }
 
-  function startSnapshot(uid, withServerOrder) {
+  function startSnapshot(uid) {
+    /* Tanpa orderBy di server: listener membaca seluruh transaksi milik user
+       lalu diurutkan di client (sudah dilakukan). Untuk listener tanpa limit,
+       urutan server tidak memberi nilai tambah — dan tanpa orderBy query ini
+       tidak butuh index komposit, jadi tidak ada peringatan index di console. */
     const constraints = [where('uid', '==', uid), where('isDeleted', '==', false)]
-    if (withServerOrder) constraints.push(orderBy('timestamp', 'desc'))
 
     _unsubscribe = onSnapshot(
       query(collection(db, 'transactions'), ...constraints),
       (snapshot) => {
         const docs = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }))
-        /* Selalu urutkan di client agar konsisten walau index server absen */
+        /* Terbaru lebih dulu (independen urutan dokumen dari server) */
         docs.sort((a, b) => tsMillis(b.timestamp) - tsMillis(a.timestamp))
         transactions.value = docs
         loading.value = false
       },
       (err) => {
-        const indexMissing =
-          withServerOrder && (err.code === 'failed-precondition' || err.code === 'invalid-argument')
-        if (indexMissing) {
-          console.warn(
-            '[Transactions Store] Index komposit belum tersedia — fallback sorting di client.',
-            err.message
-          )
-          if (_unsubscribe) _unsubscribe()
-          startSnapshot(uid, false)
-          return
-        }
         console.error('[Transactions Store] onSnapshot error:', err)
         loading.value = false
       }

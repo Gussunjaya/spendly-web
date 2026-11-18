@@ -1,7 +1,10 @@
 <script setup>
-import { computed } from 'vue'
+import { ref, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { useWalletsStore } from '../stores/wallets'
+import { useTransactionsStore } from '../stores/transactions'
+import TransactionModal from './TransactionModal.vue'
 import {
   LayoutDashboard,
   Wallet,
@@ -13,6 +16,34 @@ import {
 
 const route = useRoute()
 const authStore = useAuthStore()
+const walletsStore = useWalletsStore()
+const transactionsStore = useTransactionsStore()
+
+/* Quick-add transaksi dari tombol + header mobile */
+const showQuickAdd = ref(false)
+const quickAddSaving = ref(false)
+const quickAddError = ref('')
+
+function openQuickAdd() {
+  /* Pastikan daftar wallet tersedia untuk dropdown (idempoten) */
+  walletsStore.initWalletsListener()
+  quickAddError.value = ''
+  quickAddSaving.value = false
+  showQuickAdd.value = true
+}
+
+async function handleQuickAddSave(payload) {
+  quickAddError.value = ''
+  quickAddSaving.value = true
+  try {
+    await transactionsStore.addTransaction(payload)
+    showQuickAdd.value = false
+  } catch (e) {
+    quickAddError.value = e?.message || 'Gagal menyimpan transaksi'
+  } finally {
+    quickAddSaving.value = false
+  }
+}
 
 /* Navigasi sidebar desktop & mobile */
 const navItems = [
@@ -141,7 +172,7 @@ const currentTitle = computed(() => {
         type="button"
         class="flex-shrink-0 w-8 h-8 rounded-full bg-[#FAFAFA] text-[#09090B] flex items-center justify-center hover:bg-zinc-200 active:scale-95 transition-all shadow"
         aria-label="Tambah Transaksi Cepat"
-        @click="$emit('quick-add')"
+        @click="openQuickAdd"
       >
         <Plus class="w-4 h-4" />
       </button>
@@ -183,6 +214,15 @@ const currentTitle = computed(() => {
         <span class="text-[10px]">{{ item.label }}</span>
       </router-link>
     </nav>
+
+    <!-- Modal transaksi cepat dari tombol + header -->
+    <TransactionModal
+      :open="showQuickAdd"
+      :saving="quickAddSaving"
+      :error="quickAddError"
+      @close="showQuickAdd = false"
+      @save="handleQuickAddSave"
+    />
   </div>
 </template>
 

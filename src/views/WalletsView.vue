@@ -194,22 +194,24 @@ function goToWalletDetail(wallet) {
         <h1 class="text-[#FAFAFA] text-2xl font-semibold tracking-tight">Dompet & Rekening</h1>
         <p class="text-[#A1A1AA] text-sm mt-0.5">Kelola semua wallet dan lihat mutasi per wallet</p>
       </div>
-      <div class="flex items-center gap-3">
+      <!-- Aksi header: mobile → label ringkas + nowrap (tanpa wrap 2 baris),
+           sm+ → label penuh seperti semula -->
+      <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
         <button
           type="button"
-          class="px-4 py-2 rounded-lg bg-[#18181B] border border-[#2E2E32] text-[#A1A1AA] font-medium hover:bg-[#27272A] hover:text-[#FAFAFA] hover:border-[#333337] transition-colors flex items-center gap-2"
+          class="px-3.5 sm:px-4 py-2 rounded-lg bg-[#18181B] border border-[#2E2E32] text-[#A1A1AA] text-sm font-medium hover:bg-[#27272A] hover:text-[#FAFAFA] hover:border-[#333337] transition-colors flex items-center gap-2 whitespace-nowrap"
           @click="openTransferModal"
           :disabled="walletsStore.wallets.length < 2"
         >
-          <ArrowLeftRight class="w-4 h-4" />
-          <span>Transfer Antar Wallet</span>
+          <ArrowLeftRight class="w-4 h-4 flex-shrink-0" />
+          <span>Transfer<span class="hidden sm:inline"> Antar Wallet</span></span>
         </button>
         <button
           type="button"
-          class="px-4 py-2 rounded-lg bg-[#FAFAFA] text-[#09090B] font-semibold hover:bg-zinc-200 transition-colors flex items-center gap-2"
+          class="px-3.5 sm:px-4 py-2 rounded-lg bg-[#FAFAFA] text-[#09090B] text-sm font-semibold hover:bg-zinc-200 transition-colors flex items-center gap-2 whitespace-nowrap"
           @click="openAddWallet"
         >
-          <Plus class="w-4 h-4" />
+          <Plus class="w-4 h-4 flex-shrink-0" />
           <span>Tambah Wallet</span>
         </button>
       </div>
@@ -344,7 +346,7 @@ function goToWalletDetail(wallet) {
               </span>
             </div>
             <div
-              class="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
+              class="flex items-center gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
             >
               <button
                 type="button"

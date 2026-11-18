@@ -95,7 +95,7 @@
     3. `Pengeluaran Bulan Ini` (`text-red-400`, excludes `type === 'transfer'`).
   - **Row 2 (`WALLETS` Strip):** Horizontal scrollable/grid row of compact wallet cards (`Nama`, `Tipe`, `Saldo`, color dot) + dashed `+ Tambah` card. Clicking a wallet navigates to `/wallets?selected=[id]`.
   - **Row 3 (`grid-cols-1 lg:grid-cols-12 gap-4`):**
-    - Left (`lg:col-span-7`): **Grouped Vertical Bar Chart** (`Masuk vs Keluar` grouped by Week 1–4 of active month, built with clean Tailwind flex bars—zero heavy chart libraries).
+    - Left (`lg:col-span-7`): **Grouped Vertical Bar Chart** (`Masuk vs Keluar`, segmented control rentang: **Harian** (7 hari terakhir) / **Mingguan** (Week 1–4 of active month, default) / **Bulanan** (6 bulan terakhir) / **Tahunan** (5 tahun terakhir), title/subtitle/net label menyesuaikan mode, built with clean Tailwind flex bars—zero heavy chart libraries).
     - Right (`lg:col-span-5`): `Sorotan Budget` card showing top 3 highest-percentage categories with `6px` progress bars (`h-1.5 rounded-full`) and `"Kelola Budget →"` link.
   - **Row 4 (`Aktivitas Terbaru`):** Latest 5–8 real-time transactions (`Tanggal`, `Deskripsi`, `Wallet`, `Kategori`, `Jumlah`) with `"Lihat Semua →"` link to `/transactions`.
 

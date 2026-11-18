@@ -231,10 +231,12 @@ function onDrop(e) {
             Semua pemasukan, pengeluaran, dan transfermu dalam satu daftar.
           </p>
         </div>
-        <div class="flex items-center gap-2 flex-wrap">
+        <!-- Aksi: mobile → tombol utama full-width di atas, Export/Import
+             membelah baris kedua; sm+ → inline seperti semula -->
+        <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto">
           <button
             type="button"
-            class="flex items-center gap-2 px-3.5 py-2.5 rounded-lg bg-[#18181B] border border-[#2E2E32] text-[#A1A1AA] text-sm font-medium hover:bg-[#27272A] hover:text-[#FAFAFA] hover:border-[#333337] transition-colors"
+            class="flex-1 sm:flex-none items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg bg-[#18181B] border border-[#2E2E32] text-[#A1A1AA] text-sm font-medium hover:bg-[#27272A] hover:text-[#FAFAFA] hover:border-[#333337] transition-colors"
             @click="handleExport"
             :disabled="!transactionsStore.transactions.length"
           >
@@ -243,7 +245,7 @@ function onDrop(e) {
           </button>
           <button
             type="button"
-            class="flex items-center gap-2 px-3.5 py-2.5 rounded-lg bg-[#18181B] border border-[#2E2E32] text-[#A1A1AA] text-sm font-medium hover:bg-[#27272A] hover:text-[#FAFAFA] hover:border-[#333337] transition-colors"
+            class="flex-1 sm:flex-none items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg bg-[#18181B] border border-[#2E2E32] text-[#A1A1AA] text-sm font-medium hover:bg-[#27272A] hover:text-[#FAFAFA] hover:border-[#333337] transition-colors"
             @click="showImportModal = true"
           >
             <Upload class="w-4 h-4" />
@@ -251,7 +253,7 @@ function onDrop(e) {
           </button>
           <button
             type="button"
-            class="flex items-center gap-2 px-3.5 py-2.5 rounded-lg bg-[#FAFAFA] text-[#09090B] text-sm font-semibold hover:bg-zinc-200 transition-colors"
+            class="order-first w-full sm:order-none sm:w-auto flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg bg-[#FAFAFA] text-[#09090B] text-sm font-semibold hover:bg-zinc-200 transition-colors"
             @click="showAddModal = true"
           >
             <Plus class="w-4 h-4" />
@@ -286,38 +288,51 @@ function onDrop(e) {
         <span>Lepas file CSV untuk mulai import</span>
       </div>
 
-      <!-- 3 Kartu Ringkasan -->
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-        <div class="bg-[#111113] border border-[#222226] rounded-xl p-5">
+      <!-- 3 Kartu Ringkasan — mobile: baris ringkas (label kiri, nilai
+           kanan) agar tidak menumpuk tinggi; md+: kartu penuh seperti biasa -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4 mb-6">
+        <div
+          class="bg-[#111113] border border-[#222226] rounded-xl p-4 md:p-5 flex items-center justify-between gap-3 md:block"
+        >
           <p class="text-[#71717A] text-[10px] uppercase tracking-widest font-medium">
             Total Masuk
           </p>
-          <p class="text-emerald-400 text-2xl font-semibold tabular-nums tracking-tight mt-2">
-            {{ formatIDR(animIncome) }}
-          </p>
-          <p class="text-[#52525B] text-xs mt-1.5 tabular-nums">
-            {{ incomeCount }} transaksi masuk
-          </p>
+          <div class="text-right md:text-left min-w-0">
+            <p class="text-emerald-400 text-2xl font-semibold tabular-nums tracking-tight mt-1 md:mt-2">
+              {{ formatIDR(animIncome) }}
+            </p>
+            <p class="text-[#52525B] text-xs mt-1 md:mt-1.5 tabular-nums">
+              {{ incomeCount }} transaksi masuk
+            </p>
+          </div>
         </div>
-        <div class="bg-[#111113] border border-[#222226] rounded-xl p-5">
+        <div
+          class="bg-[#111113] border border-[#222226] rounded-xl p-4 md:p-5 flex items-center justify-between gap-3 md:block"
+        >
           <p class="text-[#71717A] text-[10px] uppercase tracking-widest font-medium">
             Total Keluar
           </p>
-          <p class="text-red-400 text-2xl font-semibold tabular-nums tracking-tight mt-2">
-            {{ formatIDR(animExpense) }}
-          </p>
-          <p class="text-[#52525B] text-xs mt-1.5 tabular-nums">
-            {{ expenseCount }} transaksi keluar
-          </p>
+          <div class="text-right md:text-left min-w-0">
+            <p class="text-red-400 text-2xl font-semibold tabular-nums tracking-tight mt-1 md:mt-2">
+              {{ formatIDR(animExpense) }}
+            </p>
+            <p class="text-[#52525B] text-xs mt-1 md:mt-1.5 tabular-nums">
+              {{ expenseCount }} transaksi keluar
+            </p>
+          </div>
         </div>
-        <div class="bg-[#111113] border border-[#222226] rounded-xl p-5">
+        <div
+          class="bg-[#111113] border border-[#222226] rounded-xl p-4 md:p-5 flex items-center justify-between gap-3 md:block"
+        >
           <p class="text-[#71717A] text-[10px] uppercase tracking-widest font-medium">
             Selisih Bersih
           </p>
-          <p class="text-[#FAFAFA] text-2xl font-semibold tabular-nums tracking-tight mt-2">
-            {{ formatIDR(animNet) }}
-          </p>
-          <p class="text-[#52525B] text-xs mt-1.5">Transfer tidak dihitung</p>
+          <div class="text-right md:text-left min-w-0">
+            <p class="text-[#FAFAFA] text-2xl font-semibold tabular-nums tracking-tight mt-1 md:mt-2">
+              {{ formatIDR(animNet) }}
+            </p>
+            <p class="text-[#52525B] text-xs mt-1 md:mt-1.5">Transfer tidak dihitung</p>
+          </div>
         </div>
       </div>
 
@@ -358,20 +373,22 @@ function onDrop(e) {
           <option value="all">Semua Wallet</option>
           <option v-for="w in walletOptions" :key="w.id" :value="w.id">{{ w.name }}</option>
         </select>
-        <!-- Filter tanggal: rentang hari (kosong = semua tanggal) -->
+        <!-- Filter tanggal: rentang hari (kosong = semua tanggal).
+             Input date punya intrinsic min-width di Chrome — beri
+             flex-1 min-w-0 agar ikut menyusut di layar sempit -->
         <div class="flex items-center gap-1.5" role="group" aria-label="Filter tanggal">
           <input
             type="date"
             v-model="transactionsStore.filterDateFrom"
             aria-label="Dari tanggal"
-            class="bg-[#18181B] border border-[#2E2E32] rounded-lg px-3 py-2.5 text-[#A1A1AA] text-sm focus:outline-none focus:border-[#52525B] transition-colors [color-scheme:dark]"
+            class="flex-1 min-w-0 lg:flex-none bg-[#18181B] border border-[#2E2E32] rounded-lg px-3 py-2.5 text-[#A1A1AA] text-sm focus:outline-none focus:border-[#52525B] transition-colors [color-scheme:dark]"
           />
           <span class="text-[#52525B] text-sm" aria-hidden="true">–</span>
           <input
             type="date"
             v-model="transactionsStore.filterDateTo"
             aria-label="Sampai tanggal"
-            class="bg-[#18181B] border border-[#2E2E32] rounded-lg px-3 py-2.5 text-[#A1A1AA] text-sm focus:outline-none focus:border-[#52525B] transition-colors [color-scheme:dark]"
+            class="flex-1 min-w-0 lg:flex-none bg-[#18181B] border border-[#2E2E32] rounded-lg px-3 py-2.5 text-[#A1A1AA] text-sm focus:outline-none focus:border-[#52525B] transition-colors [color-scheme:dark]"
           />
         </div>
         <div class="flex items-center justify-between lg:justify-end gap-3 lg:pl-2">
@@ -406,11 +423,15 @@ function onDrop(e) {
         </div>
       </div>
 
-      <!-- Tabel (desktop) -->
-      <div
-        v-else-if="transactionsStore.filteredTransactions.length"
-        class="hidden md:block bg-[#111113] border border-[#222226] rounded-xl overflow-hidden"
-      >
+      <!-- Tabel (desktop) + kartu daftar (mobile): SATU branch <template>
+           agar keduanya ikut dirender. Jika dipisah jadi dua v-else-if
+           berurutan dengan kondisi sama, hanya branch pertama (tabel,
+           tersembunyi di mobile) yang tampil — daftar mobile tidak
+           pernah muncul sama sekali. -->
+      <template v-else-if="transactionsStore.filteredTransactions.length">
+        <div
+          class="hidden md:block bg-[#111113] border border-[#222226] rounded-xl overflow-hidden"
+        >
         <table class="w-full text-left">
           <thead>
             <tr class="border-b border-[#222226]">
@@ -517,10 +538,10 @@ function onDrop(e) {
             </tr>
           </TransitionGroup>
         </table>
-      </div>
+        </div>
 
-      <!-- Kartu daftar (mobile) -->
-      <div v-else-if="transactionsStore.filteredTransactions.length" class="md:hidden space-y-2">
+        <!-- Kartu daftar (mobile) -->
+        <div class="md:hidden space-y-2">
         <div
           v-for="tx in transactionsStore.filteredTransactions"
           :key="tx.id"
@@ -577,7 +598,8 @@ function onDrop(e) {
             </button>
           </div>
         </div>
-      </div>
+        </div>
+      </template>
 
       <!-- Empty state: belum ada transaksi -->
       <div
