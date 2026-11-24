@@ -65,14 +65,25 @@ VITE_FIREBASE_STORAGE_BUCKET=your_project.appspot.com
 VITE_FIREBASE_MESSAGING_SENDER_ID=1234567890
 VITE_FIREBASE_APP_ID=1:1234567890:web:abcdef
 VITE_OWNER_EMAIL=owner@example.com
+VITE_SPENDLY_API_URL=http://78.154.103.22:10265
+VITE_WEBHOOK_SECRET=sama_dengan_WEBHOOK_SECRET_di_bot
 ```
 
 | Variabel | Fungsi |
 | --- | --- |
 | `VITE_FIREBASE_*` | Konfigurasi SDK Firebase (Firebase Console → Project settings) |
 | `VITE_OWNER_EMAIL` | Email whitelist owner — membuka fitur integrasi privat & flag `isOwner` |
+| `VITE_SPENDLY_API_URL` | URL publik worker bot Spendly (tanpa trailing slash) untuk `/health` & `/webhook/test` di halaman Akun |
+| `VITE_WEBHOOK_SECRET` | Harus sama dengan `WEBHOOK_SECRET` di `.env` bot; dipakai untuk handshake web → bot |
 
-> Nilai `VITE_*` ikut ter-bundle ke sisi klien; jangan taruh rahasia server di sini.
+> Nilai `VITE_*` ikut ter-bundle ke sisi klien; jangan taruh rahasia server di sini. `VITE_WEBHOOK_SECRET` hanya dipakai untuk handshake tes ke worker, bukan kredensial Firestore/Sheets.
+
+### Integrasi bot ↔ web ↔ Google Sheets
+- Firestore adalah sumber data tunggal. Web menulis transaksi/budget/wallet dengan `uid`, lalu worker bot membaca dokumen owner lewat `normalize.js`.
+- Worker bot menerjemahkan transaksi owner ke Google Sheets (tab per bulan WITA + tab `Ringkasan`) dan mengirim embed ke `#spendly`, lalu menutup flag `syncedToDiscord` / `needsSheetUpdate`.
+- Pertanyaan keuangan bebas di Discord dijawab dari `src/analytics.js` (hitungan deterministik), bukan dari angka yang dikarang LLM.
+- Halaman **Akun → Integrasi Ekosistem** mengecek `/health` worker dan mengirim notifikasi tes ke `/webhook/test`.
+- Provisioning Sheets sekali jalan: `node index.js --setup-sheets` dari folder `spendly-bot`.
 
 ### Perintah Lain
 
