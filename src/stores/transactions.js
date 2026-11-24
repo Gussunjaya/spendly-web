@@ -230,7 +230,8 @@ export const useTransactionsStore = defineStore('transactions', () => {
       timestamp: Timestamp.fromDate(txDate),
       /* Owner yang menyalakan notifikasi → syncedToDiscord false (bot akan kirim) */
       syncedToDiscord: authStore.isOwner ? !notifyDiscord : true,
-      needsSheetUpdate: true,
+      // Add-bridge sudah menangani Sheets saat notifikasi Discord aktif.
+      needsSheetUpdate: authStore.isOwner && !notifyDiscord,
       oldTimestamp: null,
       isDeleted: false,
     })
@@ -263,8 +264,12 @@ export const useTransactionsStore = defineStore('transactions', () => {
     const amt = Number(tx.amount) || 0
     const batch = writeBatch(db)
 
-    /* 1. Soft-delete */
-    batch.update(doc(db, 'transactions', tx.id), { isDeleted: true })
+    /* 1. Soft-delete: tutup flag edit agar bridge tidak menulis ulang baris Sheets */
+    batch.update(doc(db, 'transactions', tx.id), {
+      isDeleted: true,
+      needsSheetUpdate: false,
+      sheetDeleteSynced: false,
+    })
 
     /* 2. Kembalikan saldo wallet */
     if (tx.type === 'income') {
@@ -350,7 +355,7 @@ export const useTransactionsStore = defineStore('transactions', () => {
       method: next.method || '',
       walletId: next.walletId,
       timestamp: Timestamp.fromDate(txDate),
-      needsSheetUpdate: true,
+      needsSheetUpdate: authStore.isOwner,
       oldTimestamp: tx.timestamp || null,
     })
     for (const { ref, field, delta } of deltas.values()) {
@@ -398,7 +403,7 @@ export const useTransactionsStore = defineStore('transactions', () => {
           source: 'csv',
           timestamp: Timestamp.fromDate(toDate(row.timestamp)),
           syncedToDiscord: true, /* agar bot mengabaikan entri impor */
-          needsSheetUpdate: true,
+          needsSheetUpdate: authStore.isOwner,
           oldTimestamp: null,
           isDeleted: false,
         },

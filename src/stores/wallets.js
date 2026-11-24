@@ -194,7 +194,7 @@ export const useWalletsStore = defineStore('wallets', () => {
       method: fromWallet.name || 'Transfer',
       source: 'web',
       syncedToDiscord: true, // agar tidak memicu alert pengeluaran bot
-      needsSheetUpdate: true,
+      needsSheetUpdate: authStore.isOwner,
       oldTimestamp: null,
       isDeleted: false,
       timestamp: serverTimestamp(),
@@ -301,7 +301,11 @@ export const useWalletsStore = defineStore('wallets', () => {
 
     for (const t of related) {
       await guard()
-      batch.update(doc(db, 'transactions', t.id), { isDeleted: true })
+      batch.update(doc(db, 'transactions', t.id), {
+        isDeleted: true,
+        needsSheetUpdate: false,
+        sheetDeleteSynced: false,
+      })
       ops++
     }
 

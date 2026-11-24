@@ -57,21 +57,32 @@ export function formatTime(value) {
 }
 
 /* --------------------------------------------------------------
-   Periode bulan dari tanggal tertentu, contoh: "2026-11"
+   Periode bulan memakai zona kanonik Asia/Makassar (WITA), sama
+   seperti bot & Sheets. Contoh: "2026-11".
    -------------------------------------------------------------- */
+const periodFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Makassar',
+  year: 'numeric',
+  month: '2-digit',
+})
+
+function zonedYearMonth(value) {
+  const parts = {}
+  for (const part of periodFormatter.formatToParts(toDate(value))) {
+    parts[part.type] = part.value
+  }
+  return `${parts.year}-${parts.month}`
+}
+
 export function periodOf(date) {
-  const d = toDate(date)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+  return zonedYearMonth(date)
 }
 
 /* --------------------------------------------------------------
    Periode bulan berjalan, contoh: "2026-11"
    -------------------------------------------------------------- */
 export function getCurrentPeriod() {
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  return `${year}-${month}`
+  return zonedYearMonth(new Date())
 }
 
 /* --------------------------------------------------------------
