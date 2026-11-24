@@ -3,7 +3,7 @@ import { ref, computed, watch } from 'vue'
 import BaseModal from './BaseModal.vue'
 import { useAuthStore } from '../stores/auth'
 import { useWalletsStore } from '../stores/wallets'
-import { formatIDR } from '../utils/format'
+import { formatIDR, toDate } from '../utils/format'
 import { STANDARD_CATEGORIES } from '../utils/categories'
 import { ArrowUpRight, ArrowDownLeft, Check, Bell } from 'lucide-vue-next'
 
@@ -11,6 +11,7 @@ const props = defineProps({
   open: { type: Boolean, required: true },
   saving: { type: Boolean, default: false },
   error: { type: String, default: '' },
+  transaction: { type: Object, default: null },
 })
 
 const emit = defineEmits(['close', 'save'])
@@ -23,10 +24,12 @@ const type = ref('expense') // expense | income
 const amount = ref('')
 const category = ref('Makan & Minum')
 const walletId = ref('')
+const method = ref('')
 const datetime = ref('')
 const description = ref('')
 const notifyDiscord = ref(true)
 
+const isEditing = computed(() => !!props.transaction?.id)
 const categories = STANDARD_CATEGORIES
 const availableWallets = computed(() => walletsStore.wallets.filter((w) => !w.isDeleted))
 
@@ -41,19 +44,28 @@ function nowLocalInput() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
+function toLocalInput(value) {
+  const d = toDate(value)
+  if (Number.isNaN(d.getTime())) return nowLocalInput()
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
 function resetForm() {
-  type.value = 'expense'
-  amount.value = ''
-  category.value = 'Makan & Minum'
-  walletId.value = availableWallets.value[0]?.id || ''
-  datetime.value = nowLocalInput()
-  description.value = ''
+  const tx = props.transaction
+  type.value = tx?.type === 'income' ? 'income' : 'expense'
+  amount.value = tx ? String(tx.amount ?? '') : ''
+  category.value = tx?.category || 'Makan & Minum'
+  walletId.value = tx?.walletId || availableWallets.value[0]?.id || ''
+  method.value = tx?.method || availableWallets.value.find((w) => w.id === walletId.value)?.name || ''
+  datetime.value = tx ? toLocalInput(tx.timestamp) : nowLocalInput()
+  description.value = tx?.description || ''
   notifyDiscord.value = true
 }
 
 watch(
-  () => props.open,
-  (val) => {
+  [() => props.open, () => props.transaction],
+  ([val]) => {
     if (val) resetForm()
   },
   { immediate: true }
@@ -63,11 +75,12 @@ watch(
 function handleSubmit() {
   if (!isValid.value || props.saving) return
   emit('save', {
+    id: props.transaction?.id || null,
     type: type.value,
     amount: amountNum.value,
     category: category.value,
     walletId: walletId.value,
-    method: availableWallets.value.find((w) => w.id === walletId.value)?.name || '',
+    method: method.value || availableWallets.value.find((w) => w.id === walletId.value)?.name || '',
     description: description.value,
     timestamp: datetime.value ? new Date(datetime.value) : new Date(),
     notifyDiscord: notifyDiscord.value,
@@ -82,8 +95,8 @@ function close() {
 <template>
   <BaseModal
     :open="open"
-    title="Catat Transaksi Baru"
-    subtitle="Catat pengeluaran atau pemasukan secara manual"
+    :title="isEditing ? 'Edit Transaksi' : 'Catat Transaksi Baru'"
+    :subtitle="isEditing ? 'Perbarui nominal, kategori, dan keterangan transaksi' : 'Catat pengeluaran atau pemasukan secara manual'"
     :maxWidth="'max-w-lg'"
     @close="close"
   >
@@ -189,6 +202,19 @@ function close() {
         </div>
       </div>
 
+      <!-- Metode pembayaran -->
+      <div>
+        <label class="block text-[#71717A] text-[10px] uppercase tracking-widest font-medium mb-1.5">
+          Metode
+        </label>
+        <input
+          type="text"
+          v-model="method"
+          placeholder="Contoh: QRIS, Tunai, GoPay"
+          class="w-full bg-[#18181B] border border-[#2E2E32] rounded-lg px-3.5 py-3 text-[#FAFAFA] text-sm placeholder:text-[#52525B] focus:outline-none focus:border-[#52525B] transition-colors"
+        />
+      </div>
+
       <!-- Tanggal & Waktu -->
       <div>
         <label class="block text-[#71717A] text-[10px] uppercase tracking-widest font-medium mb-1.5">
@@ -265,7 +291,7 @@ function close() {
         class="px-4 py-2.5 rounded-lg bg-[#FAFAFA] text-[#09090B] font-semibold hover:bg-zinc-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
       >
         <Check class="w-4 h-4" />
-        <span>{{ saving ? 'Menyimpan...' : 'Simpan Transaksi' }}</span>
+        <span>{{ saving ? 'Menyimpan...' : isEditing ? 'Simpan Perubahan' : 'Simpan Transaksi' }}</span>
       </button>
     </template>
   </BaseModal>

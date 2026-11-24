@@ -14,6 +14,7 @@ import {
   Download,
   Upload,
   Plus,
+  Pencil,
   Trash2,
   ArrowRight,
   Check,
@@ -32,9 +33,13 @@ const router = useRouter()
    -------------------------------------------------------------- */
 const showAddModal = ref(false)
 const showImportModal = ref(false)
+const showEditModal = ref(false)
+const editingTx = ref(null)
 const addSaving = ref(false)
+const editSaving = ref(false)
 const importSaving = ref(false)
 const addError = ref('')
+const editError = ref('')
 const importError = ref('')
 
 /* Hapus transaksi: konfirmasi modal (tanpa alert native) */
@@ -149,6 +154,27 @@ async function handleAddSave(payload) {
     addError.value = e?.message || 'Gagal menyimpan transaksi'
   } finally {
     addSaving.value = false
+  }
+}
+
+function openEdit(tx) {
+  if (!tx || tx.type === 'transfer' || editSaving.value) return
+  editingTx.value = tx
+  editError.value = ''
+  showEditModal.value = true
+}
+
+async function handleEditSave(payload) {
+  editError.value = ''
+  editSaving.value = true
+  try {
+    await transactionsStore.updateTransaction(editingTx.value, payload)
+    showEditModal.value = false
+    editingTx.value = null
+  } catch (e) {
+    editError.value = e?.message || 'Gagal memperbarui transaksi'
+  } finally {
+    editSaving.value = false
   }
 }
 
@@ -524,16 +550,27 @@ function onDrop(e) {
                 {{ signedAmount(tx) }}
               </td>
 
-              <!-- Aksi hapus -->
+              <!-- Aksi edit & hapus -->
               <td class="px-5 py-4 align-top text-right">
-                <button
-                  type="button"
-                  class="p-1.5 rounded-lg text-[#52525B] hover:text-red-400 hover:bg-red-500/10 transition-all opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"
-                  @click="pendingDelete = tx"
-                  aria-label="Hapus transaksi"
-                >
-                  <Trash2 class="w-4 h-4" />
-                </button>
+                <div class="flex items-center justify-end gap-1">
+                  <button
+                    v-if="tx.type !== 'transfer'"
+                    type="button"
+                    class="p-1.5 rounded-lg text-[#52525B] hover:text-[#FAFAFA] hover:bg-[#27272A] transition-all opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"
+                    @click="openEdit(tx)"
+                    aria-label="Edit transaksi"
+                  >
+                    <Pencil class="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    class="p-1.5 rounded-lg text-[#52525B] hover:text-red-400 hover:bg-red-500/10 transition-all opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"
+                    @click="pendingDelete = tx"
+                    aria-label="Hapus transaksi"
+                  >
+                    <Trash2 class="w-4 h-4" />
+                  </button>
+                </div>
               </td>
             </tr>
           </TransitionGroup>
@@ -588,14 +625,25 @@ function onDrop(e) {
                 <span class="truncate">{{ walletName(tx.toWalletId) }}</span>
               </template>
             </div>
-            <button
-              type="button"
-              class="p-1.5 rounded-lg text-[#52525B] hover:text-red-400 hover:bg-red-500/10 transition-colors flex-shrink-0"
-              @click="pendingDelete = tx"
-              aria-label="Hapus transaksi"
-            >
-              <Trash2 class="w-4 h-4" />
-            </button>
+            <div class="flex items-center gap-1 flex-shrink-0">
+              <button
+                v-if="tx.type !== 'transfer'"
+                type="button"
+                class="p-1.5 rounded-lg text-[#52525B] hover:text-[#FAFAFA] hover:bg-[#27272A] transition-colors"
+                @click="openEdit(tx)"
+                aria-label="Edit transaksi"
+              >
+                <Pencil class="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                class="p-1.5 rounded-lg text-[#52525B] hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                @click="pendingDelete = tx"
+                aria-label="Hapus transaksi"
+              >
+                <Trash2 class="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
         </div>
@@ -673,6 +721,16 @@ function onDrop(e) {
       :error="addError"
       @close="showAddModal = false"
       @save="handleAddSave"
+    />
+
+    <!-- Modal: Edit Transaksi -->
+    <TransactionModal
+      :open="showEditModal"
+      :saving="editSaving"
+      :error="editError"
+      :transaction="editingTx"
+      @close="showEditModal = false; editingTx = null"
+      @save="handleEditSave"
     />
 
     <!-- Modal: Import CSV -->

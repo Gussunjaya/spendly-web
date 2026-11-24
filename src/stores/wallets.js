@@ -183,6 +183,7 @@ export const useWalletsStore = defineStore('wallets', () => {
     // 3. Catat transaksi transfer
     const transactionRef = doc(collection(db, 'transactions'))
     batch.set(transactionRef, {
+      id: transactionRef.id,
       uid: authStore.user.uid,
       walletId: fromWalletId,
       toWalletId,
@@ -190,9 +191,10 @@ export const useWalletsStore = defineStore('wallets', () => {
       type: 'transfer',
       category: 'Transfer Internal',
       description: note?.trim() || 'Transfer Antar Wallet',
+      method: fromWallet.name || 'Transfer',
       source: 'web',
       syncedToDiscord: true, // agar tidak memicu alert pengeluaran bot
-      needsSheetUpdate: authStore.isOwner,
+      needsSheetUpdate: true,
       oldTimestamp: null,
       isDeleted: false,
       timestamp: serverTimestamp(),

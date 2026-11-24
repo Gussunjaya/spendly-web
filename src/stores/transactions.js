@@ -217,6 +217,7 @@ export const useTransactionsStore = defineStore('transactions', () => {
     /* 1. Dokumen transaksi baru */
     const txRef = doc(collection(db, 'transactions'))
     batch.set(txRef, {
+      id: txRef.id,
       uid,
       walletId,
       toWalletId: null,
@@ -229,7 +230,7 @@ export const useTransactionsStore = defineStore('transactions', () => {
       timestamp: Timestamp.fromDate(txDate),
       /* Owner yang menyalakan notifikasi → syncedToDiscord false (bot akan kirim) */
       syncedToDiscord: authStore.isOwner ? !notifyDiscord : true,
-      needsSheetUpdate: authStore.isOwner,
+      needsSheetUpdate: true,
       oldTimestamp: null,
       isDeleted: false,
     })
@@ -288,6 +289,79 @@ export const useTransactionsStore = defineStore('transactions', () => {
   }
 
   /* --------------------------------------------------------------
+     Edit transaksi (income/expense): patch dokumen + balik efek lama
+     + terapkan efek baru dalam SATU writeBatch. Flag oldTimestamp
+     dipakai bot untuk memindahkan baris Sheets antar tab bulan.
+     -------------------------------------------------------------- */
+  async function updateTransaction(tx, patch = {}) {
+    const authStore = useAuthStore()
+    if (!authStore.user) throw new Error('User tidak terautentikasi')
+    if (!tx || tx.isDeleted) return false
+
+    const next = { ...tx, ...patch }
+    const amt = Number(next.amount)
+    if (!Number.isFinite(amt) || amt <= 0) throw new Error('Nominal harus lebih dari 0')
+    if (!next.walletId) throw new Error('Pilih wallet terlebih dahulu')
+    if (next.type !== 'income' && next.type !== 'expense') {
+      throw new Error('Edit transaksi hanya untuk pemasukan/pengeluaran')
+    }
+
+    const uid = tx.uid || authStore.user.uid
+    const txDate = toDate(next.timestamp || tx.timestamp)
+    const oldDate = toDate(tx.timestamp)
+    const batch = writeBatch(db)
+    const deltas = new Map()
+
+    function addDelta(ref, field, delta) {
+      if (!ref || !delta) return
+      const key = `${ref.path}:${field}`
+      const entry = deltas.get(key) || { ref, field, delta: 0 }
+      entry.delta += delta
+      deltas.set(key, entry)
+    }
+
+    const walletRef = (id) => (id ? doc(db, 'wallets', id) : null)
+
+    /* 1. Balik efek transaksi lama */
+    if (tx.type === 'income') {
+      addDelta(walletRef(tx.walletId), 'balance', -Number(tx.amount) || 0)
+    } else if (tx.type === 'expense') {
+      addDelta(walletRef(tx.walletId), 'balance', Number(tx.amount) || 0)
+      const oldBudget = await findBudgetRef(uid, tx.category, periodOf(oldDate))
+      addDelta(oldBudget, 'currentSpend', Number(tx.amount) || 0)
+    }
+
+    /* 2. Terapkan efek transaksi baru */
+    if (next.type === 'income') {
+      addDelta(walletRef(next.walletId), 'balance', amt)
+    } else {
+      addDelta(walletRef(next.walletId), 'balance', -amt)
+      const newBudget = await findBudgetRef(uid, next.category, periodOf(txDate))
+      addDelta(newBudget, 'currentSpend', -amt)
+    }
+
+    /* 3. Dokumen transaksi + efek wallet/budget (agregat per dokumen) */
+    batch.update(doc(db, 'transactions', tx.id), {
+      id: tx.id,
+      type: next.type,
+      amount: amt,
+      category: next.category || 'Lainnya',
+      description: String(next.description || '').trim(),
+      method: next.method || '',
+      walletId: next.walletId,
+      timestamp: Timestamp.fromDate(txDate),
+      needsSheetUpdate: true,
+      oldTimestamp: tx.timestamp || null,
+    })
+    for (const { ref, field, delta } of deltas.values()) {
+      batch.update(ref, { [field]: increment(delta) })
+    }
+
+    await batch.commit()
+    return true
+  }
+
+  /* --------------------------------------------------------------
      Impor massal hasil parsing CSV — saldo wallet & budget
      menyesuaikan dalam batch yang sama.
      Baris: { timestamp, description, category, amount, type }
@@ -305,23 +379,32 @@ export const useTransactionsStore = defineStore('transactions', () => {
     const valid = rows.filter((r) => Number(r.amount) > 0)
     if (!valid.length) throw new Error('Semua baris tidak memiliki nominal valid')
 
-    /* 1. Siapkan dokumen transaksi */
-    const txDocs = valid.map((row) => ({
-      uid,
-      walletId,
-      toWalletId: null,
-      type: row.type === 'income' ? 'income' : 'expense',
-      amount: Number(row.amount),
-      category: row.category || 'Lainnya',
-      description: (row.description || '').trim() || 'Hasil impor CSV',
-      method: walletName,
-      source: 'csv',
-      timestamp: Timestamp.fromDate(toDate(row.timestamp)),
-      syncedToDiscord: true, /* agar bot mengabaikan entri impor */
-      needsSheetUpdate: authStore.isOwner,
-      oldTimestamp: null,
-      isDeleted: false,
-    }))
+    /* 1. Siapkan dokumen transaksi — ID penuh ikut disimpan supaya bot
+          dan Sheets bisa mengenali baris yang sama dengan web. */
+    const txEntries = valid.map((row) => {
+      const ref = doc(collection(db, 'transactions'))
+      return {
+        ref,
+        data: {
+          id: ref.id,
+          uid,
+          walletId,
+          toWalletId: null,
+          type: row.type === 'income' ? 'income' : 'expense',
+          amount: Number(row.amount),
+          category: row.category || 'Lainnya',
+          description: (row.description || '').trim() || 'Hasil impor CSV',
+          method: walletName,
+          source: 'csv',
+          timestamp: Timestamp.fromDate(toDate(row.timestamp)),
+          syncedToDiscord: true, /* agar bot mengabaikan entri impor */
+          needsSheetUpdate: true,
+          oldTimestamp: null,
+          isDeleted: false,
+        },
+      }
+    })
+    const txDocs = txEntries.map((entry) => entry.data)
 
     /* 2. Total efek ke saldo wallet */
     const walletDelta = txDocs.reduce(
@@ -363,19 +446,19 @@ export const useTransactionsStore = defineStore('transactions', () => {
       pendingAggregates = false
     }
 
-    for (const data of txDocs) {
+    for (const entry of txEntries) {
       if (ops >= BATCH_LIMIT) {
         await batch.commit()
         batch = writeBatch(db)
         ops = 0
       }
       if (pendingAggregates) flushAggregates()
-      batch.set(doc(collection(db, 'transactions')), data)
+      batch.set(entry.ref, entry.data)
       ops++
     }
     await batch.commit()
 
-    return txDocs.length
+    return txEntries.length
   }
 
   /* --------------------------------------------------------------
@@ -432,6 +515,7 @@ export const useTransactionsStore = defineStore('transactions', () => {
     initTransactionsListener,
     stopListener,
     addTransaction,
+    updateTransaction,
     deleteTransaction,
     importTransactionsBatch,
     exportToCSV,

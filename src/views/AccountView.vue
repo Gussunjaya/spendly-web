@@ -26,6 +26,7 @@ import {
   AlertTriangle,
   Bot,
   Table,
+  RefreshCw,
 } from 'lucide-vue-next'
 
 const router = useRouter()
@@ -35,6 +36,7 @@ const transactionsStore = useTransactionsStore()
 /* Listener transaksi: jumlah & ekspor CSV selalu snapshot terkini */
 onMounted(() => {
   if (authStore.user) transactionsStore.initTransactionsListener()
+  if (authStore.isOwner) checkHealth()
 })
 
 watch(
@@ -88,18 +90,114 @@ function handleExport() {
 }
 
 /* --------------------------------------------------------------
+   Koneksi nyata ke worker bot: /health + /webhook/test
+   -------------------------------------------------------------- */
+const API_URL = (import.meta.env.VITE_SPENDLY_API_URL || '').replace(/\/$/, '')
+const WEBHOOK_SECRET = import.meta.env.VITE_WEBHOOK_SECRET || ''
+
+const health = ref(null)
+const healthLoading = ref(false)
+const healthError = ref('')
+
+async function checkHealth() {
+  if (!API_URL || healthLoading.value) return
+  healthLoading.value = true
+  healthError.value = ''
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 4000)
+  try {
+    const res = await fetch(`${API_URL}/health`, { signal: controller.signal })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    health.value = await res.json()
+  } catch (e) {
+    health.value = null
+    healthError.value =
+      e?.name === 'AbortError'
+        ? 'Worker bot tidak merespons (timeout).'
+        : 'Gagal memeriksa status worker bot.'
+  } finally {
+    clearTimeout(timer)
+    healthLoading.value = false
+  }
+}
+
+function statusBadge(ok) {
+  if (!health.value && !healthError.value) {
+    return {
+      label: 'Belum dicek',
+      dot: 'bg-zinc-500',
+      cls: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20',
+    }
+  }
+  return ok
+    ? {
+        label: 'Live',
+        dot: 'bg-emerald-400',
+        cls: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
+      }
+    : {
+        label: 'Putus',
+        dot: 'bg-red-400',
+        cls: 'text-red-400 bg-red-500/10 border-red-500/20',
+      }
+}
+
+const botBadge = computed(
+  () => statusBadge(health.value?.status === 'ok' && health.value?.firebase !== false)
+)
+const sheetsBadge = computed(() => statusBadge(health.value?.sheets === true))
+
+/* --------------------------------------------------------------
    Kirim Tes Notifikasi (Owner)
    -------------------------------------------------------------- */
 const testNotice = ref('')
+const testFailed = ref(false)
+const testSending = ref(false)
 let testTimer = null
 
-function sendTestNotification() {
-  const time = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
-  testNotice.value = `Notifikasi tes terkirim ke #transaksi-log pukul ${time}.`
-  clearTimeout(testTimer)
-  testTimer = setTimeout(() => {
-    testNotice.value = ''
-  }, 5000)
+async function sendTestNotification() {
+  if (!API_URL) {
+    testFailed.value = true
+    testNotice.value = 'VITE_SPENDLY_API_URL belum diisi di web.'
+    return
+  }
+  if (testSending.value) return
+
+  testSending.value = true
+  testFailed.value = false
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 6000)
+  try {
+    const res = await fetch(`${API_URL}/webhook/test`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-webhook-secret': WEBHOOK_SECRET,
+      },
+      body: JSON.stringify({ source: 'spendly-web' }),
+      signal: controller.signal,
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok || data.ok === false) throw new Error(data?.error || `HTTP ${res.status}`)
+    const channel = String(data.channel || '').replace(/^#/, '') || 'channel bot'
+    const at = data.at
+      ? new Date(data.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+      : ''
+    testNotice.value = `Tes terkirim ke #${channel}${at ? ` pukul ${at}` : ''}.`
+  } catch (e) {
+    testFailed.value = true
+    testNotice.value =
+      e?.name === 'AbortError'
+        ? 'Worker bot tidak merespons (timeout).'
+        : e?.message || 'Gagal mengirim notifikasi tes.'
+  } finally {
+    clearTimeout(timer)
+    testSending.value = false
+    clearTimeout(testTimer)
+    testTimer = setTimeout(() => {
+      testNotice.value = ''
+    }, 6000)
+  }
 }
 
 function dismissNotice() {
@@ -247,6 +345,10 @@ async function confirmDeleteAccount() {
             <p class="text-[#71717A] text-xs mt-1">
               Kanal notifikasi & sinkronisasi yang terikat pada whitelist akun ini.
             </p>
+            <p v-if="healthError" class="text-red-400 text-[11px] mt-1">{{ healthError }}</p>
+            <p v-else-if="health" class="text-[#52525B] text-[11px] mt-1 tabular-nums">
+              {{ health.version || 'worker' }} • uptime {{ Math.round(health.uptime || 0) }}s
+            </p>
           </div>
           <div
             class="w-9 h-9 rounded-lg bg-[#18181B] border border-[#222226] flex items-center justify-center flex-shrink-0"
@@ -260,7 +362,7 @@ async function confirmDeleteAccount() {
             class="flex items-center justify-between gap-3 bg-[#18181B] border border-[#2E2E32] rounded-lg p-3.5"
           >
             <div class="flex items-center gap-3 min-w-0">
-              <span class="w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0" />
+              <span class="w-2 h-2 rounded-full flex-shrink-0" :class="botBadge.dot" />
               <div class="min-w-0">
                 <p class="text-[#FAFAFA] text-sm font-medium truncate">
                   Bot Discord Markas Blacksun
@@ -271,9 +373,10 @@ async function confirmDeleteAccount() {
               </div>
             </div>
             <span
-              class="text-emerald-400 text-[10px] uppercase tracking-wider font-medium px-2 py-0.5 bg-emerald-500/10 border border-emerald-500/20 rounded-full flex-shrink-0"
+              class="text-[10px] uppercase tracking-wider font-medium px-2 py-0.5 border rounded-full flex-shrink-0"
+              :class="botBadge.cls"
             >
-              Terhubung
+              {{ botBadge.label }}
             </span>
           </div>
 
@@ -281,7 +384,7 @@ async function confirmDeleteAccount() {
             class="flex items-center justify-between gap-3 bg-[#18181B] border border-[#2E2E32] rounded-lg p-3.5"
           >
             <div class="flex items-center gap-3 min-w-0">
-              <span class="w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0" />
+              <span class="w-2 h-2 rounded-full flex-shrink-0" :class="sheetsBadge.dot" />
               <div class="min-w-0">
                 <p class="text-[#FAFAFA] text-sm font-medium truncate">
                   Google Spreadsheets Otomatis
@@ -292,21 +395,32 @@ async function confirmDeleteAccount() {
               </div>
             </div>
             <span
-              class="text-emerald-400 text-[10px] uppercase tracking-wider font-medium px-2 py-0.5 bg-emerald-500/10 border border-emerald-500/20 rounded-full flex-shrink-0"
+              class="text-[10px] uppercase tracking-wider font-medium px-2 py-0.5 border rounded-full flex-shrink-0"
+              :class="sheetsBadge.cls"
             >
-              Live
+              {{ sheetsBadge.label }}
             </span>
           </div>
         </div>
 
-        <div class="mt-4">
+        <div class="mt-4 flex items-center gap-2 flex-wrap">
           <button
             type="button"
-            class="flex items-center gap-2 px-3.5 py-2.5 rounded-lg bg-[#18181B] border border-[#2E2E32] text-[#A1A1AA] text-sm font-medium hover:bg-[#27272A] hover:text-[#FAFAFA] transition-colors"
+            class="flex items-center gap-2 px-3.5 py-2.5 rounded-lg bg-[#18181B] border border-[#2E2E32] text-[#A1A1AA] text-sm font-medium hover:bg-[#27272A] hover:text-[#FAFAFA] transition-colors disabled:opacity-50"
+            :disabled="healthLoading"
+            @click="checkHealth"
+          >
+            <RefreshCw class="w-4 h-4" :class="healthLoading ? 'animate-spin' : ''" />
+            Cek Status
+          </button>
+          <button
+            type="button"
+            class="flex items-center gap-2 px-3.5 py-2.5 rounded-lg bg-[#18181B] border border-[#2E2E32] text-[#A1A1AA] text-sm font-medium hover:bg-[#27272A] hover:text-[#FAFAFA] transition-colors disabled:opacity-50"
+            :disabled="testSending"
             @click="sendTestNotification"
           >
             <Bell class="w-4 h-4" />
-            Kirim Tes Notifikasi
+            {{ testSending ? 'Mengirim...' : 'Kirim Tes Notifikasi' }}
           </button>
         </div>
 
@@ -320,12 +434,26 @@ async function confirmDeleteAccount() {
         >
           <div
             v-if="testNotice"
-            class="mt-4 flex items-start gap-2.5 bg-emerald-500/10 border border-emerald-500/20 rounded-lg p-3"
+            class="mt-4 flex items-start gap-2.5 rounded-lg p-3 border"
+            :class="
+              testFailed
+                ? 'bg-red-500/10 border-red-500/20'
+                : 'bg-emerald-500/10 border-emerald-500/20'
+            "
           >
-            <Check class="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
-            <p class="text-emerald-300 text-xs flex-1">{{ testNotice }}</p>
+            <AlertTriangle
+              v-if="testFailed"
+              class="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5"
+            />
+            <Check v-else class="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
+            <p class="text-xs flex-1" :class="testFailed ? 'text-red-300' : 'text-emerald-300'">
+              {{ testNotice }}
+            </p>
             <button type="button" aria-label="Tutup notifikasi" @click="dismissNotice">
-              <X class="w-3.5 h-3.5 text-emerald-400/70 hover:text-emerald-300" />
+              <X
+                class="w-3.5 h-3.5"
+                :class="testFailed ? 'text-red-400/70 hover:text-red-300' : 'text-emerald-400/70 hover:text-emerald-300'"
+              />
             </button>
           </div>
         </Transition>
