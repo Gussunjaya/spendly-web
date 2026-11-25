@@ -95,26 +95,32 @@ function handleExport() {
 const API_URL = (import.meta.env.VITE_SPENDLY_API_URL || '').replace(/\/$/, '')
 const WEBHOOK_SECRET = import.meta.env.VITE_WEBHOOK_SECRET || ''
 
+/* Di production browser dilarang memanggil http://IP:port dari halaman HTTPS
+   (mixed content). Request lewat proxy serverless /api/bot di Vercel. */
+const HEALTH_URL = import.meta.env.DEV ? `${API_URL}/health` : '/api/bot?action=health'
+const TEST_URL = import.meta.env.DEV ? `${API_URL}/webhook/test` : '/api/bot?action=test'
+
 const health = ref(null)
 const healthLoading = ref(false)
 const healthError = ref('')
 
 async function checkHealth() {
-  if (!API_URL || healthLoading.value) return
+  if (healthLoading.value) return
   healthLoading.value = true
   healthError.value = ''
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 4000)
+  const timer = setTimeout(() => controller.abort(), 9000)
   try {
-    const res = await fetch(`${API_URL}/health`, { signal: controller.signal })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    health.value = await res.json()
+    const res = await fetch(HEALTH_URL, { signal: controller.signal })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`)
+    health.value = data
   } catch (e) {
     health.value = null
     healthError.value =
       e?.name === 'AbortError'
         ? 'Worker bot tidak merespons (timeout).'
-        : 'Gagal memeriksa status worker bot.'
+        : e?.message || 'Gagal memeriksa status worker bot.'
   } finally {
     clearTimeout(timer)
     healthLoading.value = false
@@ -156,19 +162,14 @@ const testSending = ref(false)
 let testTimer = null
 
 async function sendTestNotification() {
-  if (!API_URL) {
-    testFailed.value = true
-    testNotice.value = 'VITE_SPENDLY_API_URL belum diisi di web.'
-    return
-  }
   if (testSending.value) return
 
   testSending.value = true
   testFailed.value = false
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 6000)
+  const timer = setTimeout(() => controller.abort(), 9000)
   try {
-    const res = await fetch(`${API_URL}/webhook/test`, {
+    const res = await fetch(TEST_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
